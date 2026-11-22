@@ -48,7 +48,7 @@ chmod +x setup-db.sh
 ```
 
 This will:
-- Pull the official `pgvector/pgvector:pg16` image
+- Pull the official `pgvector/pgvector:pg<PG_MAJOR>-trixie` image (`PG_MAJOR` is set at the top of `setup-db.sh`)
 - Create a named Podman volume (`face_scanner_pgdata`) for persistent storage
 - Start the container, bound to `127.0.0.1:5433` (avoids conflicts with any local Postgres)
 - Apply `schema.sql` automatically
@@ -64,6 +64,25 @@ The script prints the `FACE_SCANNER_DSN` export line when done.
 ./setup-db.sh logs     # tail container logs
 ./setup-db.sh destroy  # stop + delete container AND all data
 ```
+
+#### Upgrading to a new Postgres major version
+
+```bash
+./setup-db.sh upgrade 19      # e.g. 18 -> 19
+./setup-db.sh upgrade-rollback  # if something's wrong: back to the old version
+./setup-db.sh upgrade-cleanup   # once happy: delete the old container + data
+```
+
+`upgrade` pulls `pgvector/pgvector:pg<N>-trixie`, records exact row counts,
+takes a normal `backup` dump into `backups/` (plus a `_globals.sql` holding
+the roles, mode 0600 since it contains password hashes), then stops the container and keeps
+it as `face_scanner_db_pg<old>`. It creates a fresh `face_scanner_db` on the
+new image, using the same volume and port, restores the roles and the dump into it,
+and re-checks the roles and every table's row count. The new cluster lives beside the old one in
+the volume (`/var/lib/postgresql/<major>/docker`), so the old data is never
+modified until you run `upgrade-cleanup`. Anything written after the upgrade
+is lost if you roll back. Afterwards, bump `PG_MAJOR` in `setup-db.sh` so a
+fresh setup uses the same version.
 
 #### Configuration
 
