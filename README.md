@@ -16,7 +16,9 @@ Postgres (with pgvector) for querying from a .NET web application.
 
 ## Prerequisites
 
-- Python 3.11+
+- Python 3.14. Not newer: onnxruntime-gpu and hdbscan publish no Python 3.15
+  wheels, so build the venv with `python3.14` explicitly if your distro's
+  `python3` has moved on
 - [Podman](https://podman.io/docs/installation) (for the Postgres + pgvector container)
 - `postgresql-client` for `psql`, used by the setup script to apply the schema (`sudo apt install postgresql-client`)
 - (Optional) CUDA GPU for faster inference
@@ -24,7 +26,7 @@ Postgres (with pgvector) for querying from a .NET web application.
 ### Install Python dependencies
 
 ```bash
-python -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
@@ -62,6 +64,7 @@ The script prints the `FACE_SCANNER_DSN` export line when done.
 ./setup-db.sh stop     # stop (data is preserved)
 ./setup-db.sh psql     # open an interactive psql session
 ./setup-db.sh logs     # tail container logs
+./setup-db.sh backup   # pg_dump to backups/ (BACKUP_DIR overrides)
 ./setup-db.sh destroy  # stop + delete container AND all data
 ```
 
@@ -90,6 +93,7 @@ Override any default via environment variable before running the script:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `PG_MAJOR` | `19` | Postgres major version for a new container |
 | `PG_PORT` | `5433` | Host port to bind |
 | `PG_DB` | `face_scanner` | Database name |
 | `PG_USER` | `face_scanner` | Postgres user |
@@ -210,11 +214,13 @@ newly-in-scope rows on the next run.
 
 ### Setup
 
-Apply the outbox migration once (adds revision tracking; takes ~20s against
-255k faces, and `schema.sql` already contains it for fresh databases):
+Apply the publish migrations once (007 adds revision tracking and takes ~20s
+against 255k faces; 008 tracks which face images have been uploaded). Both are
+idempotent, and `schema.sql` already contains them for fresh databases:
 
 ```bash
 psql "$FACE_SCANNER_DSN" -f migrations/007-publish-outbox.sql
+psql "$FACE_SCANNER_DSN" -f migrations/008-face-image-published.sql
 ```
 
 Then write one credentials file per environment, at
@@ -449,11 +455,9 @@ Move for a cluster that is mostly one person with a few intruders — merging
 would move the whole cluster instead. Both actions recompute the centroids of
 every cluster involved, so `suggest` and `merge-clusters` stay accurate.
 
-### 1. Install Streamlit (if not already done)
+### 1. Install Streamlit
 
-```bash
-pip install streamlit
-```
+Already included in `requirements.txt` / `requirements.lock`.
 
 ### 2. Set the database connection
 
@@ -552,14 +556,16 @@ of `scan-faces.py` for the full list.
 - Re-run clustering after any large batch of new photos.
 - After bulk inserts, rebuild the ivfflat index for best query performance:
   ```sql
-  REINDEX INDEX face_detections_embedding_idx;
+  REINDEX INDEX face_detection_embedding_idx;
   ```
 
 ---
 
 ## CUDA Setup
 
-On my fedora system, CUDA 13 was installed, but ONNX seems to want 12.2.  This is how to get that installed:
+On my fedora system, CUDA 13 was installed, but `onnxruntime-gpu` 1.26 (the
+last release built for CUDA 12, and the pinned ceiling; see `requirements.txt`)
+needs CUDA 12.  This is how to get 12.2 installed:
 
 1. download the CUDA 12.2 installer from [NVIDIA](https://developer.nvidia.com/cuda-12-2-0-download-archive)
 2. run the installer and follow the prompts

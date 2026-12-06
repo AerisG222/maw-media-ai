@@ -321,9 +321,16 @@ def make_slug(name: str) -> str:
 
     Slugs are generated here rather than in maw-media because this project owns
     the name.  media.person.slug is UNIQUE and person names are not guaranteed
-    unique -- they happen to be today (448 named, no duplicates), and a
-    collision surfaces loudly as a failed batch rather than silently, so no
-    disambiguation suffix is invented until one is actually needed.
+    unique -- they were at first (448 named, no duplicates), and a collision
+    surfaces as a failed batch rather than silently, so no disambiguation
+    suffix is invented until one is actually needed.
+
+    "Loudly" is generous: media.sync_persons upserts ON CONFLICT (id) only, so a
+    slug held by a different id is an unhandled unique violation and the whole
+    batch comes back as a bare 500 with an empty body.  That happened once
+    (2026-09, a second "Riccardo LaRosa" made by renaming a cluster), so
+    view-clusters-app.py now refuses a duplicate name, ignoring case, when a
+    person is created or renamed -- see find_person_by_name.
     """
     slug = name.replace(" ", "-").replace("_", "-").lower()
 

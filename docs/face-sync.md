@@ -790,9 +790,14 @@ one row per published detection either way.
 - **Visibility.** Admin-only to start, or all authenticated users?
 - ~~**Person slugs.**~~ **Settled:** generated here, by a port of
   `MawMediaPublisher.SlugHelper.MakeSafeSlug`, since this project owns the name.
-  Names are not *guaranteed* unique but happen to be (448 named, no duplicates),
-  and `media.person.slug` is UNIQUE, so a future collision fails the batch
-  loudly. No disambiguation suffix is invented until one is actually needed.
+  Names are not *guaranteed* unique but were at first (448 named, no duplicates),
+  and `media.person.slug` is UNIQUE, so a collision fails the batch rather than
+  passing silently. No disambiguation suffix is invented until one is actually
+  needed. In practice the failure is not self-explanatory: `media.sync_persons`
+  upserts `ON CONFLICT (id)` only, so the clash is an unhandled unique violation
+  and the whole person batch returns a bare 500 with an empty body. One duplicate
+  did occur (2026-09, via a cluster rename), so the Streamlit app now refuses a
+  name that already exists, ignoring case, on both create and rename.
 - **Faces and categories.** Searching for *categories* containing a given person
   is a likely want, and `media.face → media.media → media.category_media` already
   supports it without new tables. Open question whether that belongs on
